@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1f4e79">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Plan">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Plan grupy</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#1b2430;--muted:#6b7684;--line:#e3e7ec;--brand:#1f4e79;
+--brand-soft:#e6eef6;--accent:#e85d3f;--online:#2b7a4b;--online-soft:#e3f3e9;--off:#b42318;--off-soft:#fdecea}
+@media (prefers-color-scheme:dark){:root{--bg:#0f141a;--card:#18202a;--ink:#e8edf2;--muted:#93a0ae;
+--line:#26313d;--brand:#7fb3e6;--brand-soft:#1d2a38;--online:#6fd39a;--online-soft:#16301f;--off:#ff8a7a;--off-soft:#3a1c18}}
+@media (prefers-color-scheme:dark){.day.sel{color:#0f141a}.day.sel .dw{color:#0f141acc}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top) + 14px) 16px 8px}
+h1{margin:0;font-size:22px;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:13px;margin-top:2px}
+.days{display:flex;gap:8px;overflow-x:auto;padding:12px 16px 10px;scroll-snap-type:x proximity;
+scrollbar-width:none;position:sticky;top:calc(env(safe-area-inset-top) + 66px);z-index:4;background:var(--bg)}
+.days::-webkit-scrollbar{display:none}
+.day{flex:0 0 auto;scroll-snap-align:center;border:1px solid var(--line);background:var(--card);color:var(--ink);
+border-radius:14px;padding:6px 0;width:54px;text-align:center;font:inherit;cursor:pointer}
+.day .dw{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.day .dn{display:block;font-size:19px;font-weight:650}
+.day.today{border-color:var(--brand)}
+.day.sel{background:var(--brand);border-color:var(--brand);color:#fff}
+.day.sel .dw{color:#ffffffcc}
+.day::after{content:"";display:block;width:5px;height:5px;border-radius:50%;margin:2px auto 0}
+.day.flag::after{background:var(--accent)}
+main{padding:4px 16px calc(env(safe-area-inset-bottom) + 24px);max-width:640px;margin:0 auto}
+.dtitle{font-size:15px;font-weight:650;margin:6px 2px 10px}
+.dtitle span{color:var(--muted);font-weight:400}
+.item{display:flex;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
+.time{flex:0 0 58px;font-variant-numeric:tabular-nums}
+.time b{display:block;font-size:18px}
+.time small{color:var(--muted);font-size:13px}
+.what{min-width:0}
+.subj{font-weight:650;font-size:16px}
+.meta{color:var(--muted);font-size:14px;margin-top:3px}
+.room{display:inline-block;margin-top:8px;font-weight:600;font-size:14px;background:var(--brand-soft);color:var(--brand);
+border-radius:8px;padding:3px 8px}
+.tag{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;border-radius:6px;padding:2px 6px;vertical-align:2px}
+.tag.online{background:var(--online-soft);color:var(--online)}
+.tag.off{background:var(--off-soft);color:var(--off)}
+.item.cancel .subj,.item.cancel .time b{text-decoration:line-through;color:var(--muted)}
+.item.now{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+.gap{color:var(--muted);font-size:13px;margin:-2px 0 10px 72px}
+.empty{color:var(--muted);text-align:center;padding:40px 0}
+.note{background:var(--off-soft);color:var(--off);border-radius:12px;padding:10px 12px;font-size:14px;margin:0 0 12px}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 24px 24px;max-width:640px;margin:0 auto}
+</style>
+</head>
+<body>
+<header>
+  <h1>Plan grupy</h1>
+  <div class="sub" id="upd">Wczytywanie…</div>
+</header>
+<nav class="days" id="days" aria-label="Dni"></nav>
+<main id="list"></main>
+<footer>Nieoficjalny plan, odświeżany ok. 3 razy dziennie i może być kilka godzin do tyłu.
+Wiążący jest plan w Wirtualnym Dziekanacie.</footer>
+<script>
+const DW=['nd','pn','wt','śr','cz','pt','sb'];
+const DAYS=['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'];
+const MON=['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sierpnia','września','października','listopada','grudnia'];
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const mins=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let DATA=null, SEL=null;
+
+function render(){
+  const today=iso(new Date());
+  const dates=Object.keys(DATA.days).sort().filter(d=>d>=today);
+  if(!SEL||!dates.includes(SEL)) SEL=dates[0]||today;
+  const nav=document.getElementById('days');
+  nav.innerHTML=dates.map(d=>{const x=new Date(d+'T12:00');
+    const flag=DATA.days[d].some(i=>i.t);
+    return `<button class="day${d===today?' today':''}${d===SEL?' sel':''}${flag?' flag':''}" data-d="${d}">
+      <span class="dw">${DW[x.getDay()]}</span><span class="dn">${x.getDate()}</span></button>`}).join('');
+  nav.querySelectorAll('.day').forEach(b=>b.onclick=()=>{SEL=b.dataset.d;render()});
+  const s=nav.querySelector('.sel'); if(s) s.scrollIntoView({inline:'center',block:'nearest'});
+
+  const list=document.getElementById('list');
+  if(!dates.length){list.innerHTML='<p class="empty">Brak zaplanowanych zajęć.</p>';return}
+  const x=new Date(SEL+'T12:00');
+  const rel=SEL===today?'dziś':(SEL===iso(new Date(Date.now()+864e5))?'jutro':'');
+  let h=`<div class="dtitle">${DAYS[x.getDay()]}, ${x.getDate()} ${MON[x.getMonth()]}${rel?` <span>· ${rel}</span>`:''}</div>`;
+  if(SEL===dates[0] && SEL!==today) h='<p class="dtitle"><span>Dziś bez zajęć. Najbliższe:</span></p>'+h;
+  const items=DATA.days[SEL]||[];
+  const nowM=new Date().getHours()*60+new Date().getMinutes();
+  let prevEnd=null;
+  for(const i of items){
+    if(prevEnd!==null && i.t!=='odwołane'){const g=mins(i.od)-prevEnd;
+      if(g>=30) h+=`<div class="gap">okienko ${g>=60?Math.floor(g/60)+' h ':''}${g%60?g%60+' min':''}</div>`}
+    const cancel=i.t==='odwołane';
+    const now=SEL===today&&!cancel&&mins(i.od)<=nowM&&nowM<mins(i.do);
+    const tag=i.t==='online'?'<span class="tag online">ONLINE</span>':cancel?'<span class="tag off">ODWOŁANE</span>':'';
+    const room=i.t==='online'?'Online':(i.s||'sala: brak w planie');
+    h+=`<div class="item${cancel?' cancel':''}${now?' now':''}"><div class="time"><b>${esc(i.od)}</b><small>${esc(i.do)}</small></div>
+      <div class="what"><div class="subj">${esc(i.p)}${tag}</div><div class="meta">${esc(i.f)}</div>
+      ${cancel?'':`<span class="room">${esc(room)}</span>`}</div></div>`;
+    if(!cancel) prevEnd=mins(i.do);
+  }
+  list.innerHTML=h;
+}
+
+async function load(){
+  try{
+    const r=await fetch('plan.json?'+Date.now(),{cache:'no-store'});
+    DATA=await r.json();
+  }catch(e){
+    const c=await caches.match('plan.json',{ignoreSearch:true}).catch(()=>null);
+    if(c) DATA=await c.json();
+  }
+  const upd=document.getElementById('upd');
+  if(!DATA){upd.textContent='Brak połączenia i brak zapisanego planu.';return}
+  const u=new Date(DATA.updated);
+  const ago=(Date.now()-u)/36e5;
+  upd.textContent=`Nieoficjalny · stan z ${u.getDate()} ${MON[u.getMonth()]}, ${String(u.getHours()).padStart(2,'0')}:${String(u.getMinutes()).padStart(2,'0')}`;
+  render();
+  if(ago>26){const n=document.createElement('p');n.className='note';
+    n.textContent='Plan nie był odświeżany od ponad doby – sprawdź w Wirtualnym Dziekanacie.';
+    document.getElementById('list').prepend(n)}
+}
+load();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden) load()});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
