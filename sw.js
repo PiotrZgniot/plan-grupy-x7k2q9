@@ -1,5 +1,5 @@
 // Najpierw sieć, a bez internetu ostatnia zapisana wersja.
-const CACHE = 'plan-v1';
+const CACHE = 'plan-v3';
 const FILES = ['./', './index.html', './plan.json', './manifest.webmanifest', './icon-192.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

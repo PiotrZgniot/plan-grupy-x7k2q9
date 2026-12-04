@@ -122,26 +122,39 @@ function build(){
   go(SEL,false);
 }
 
-function mark(d){
-  SEL=d;
+function highlight(d){
   nav.querySelectorAll('.day').forEach(b=>b.classList.toggle('sel',b.dataset.d===d));
-  const p=pager.querySelector(`.panel[data-d="${d}"]`);
-  if(p) pager.style.height=p.offsetHeight+'px';   // wysokość jak oglądany dzień
   const b=nav.querySelector('.sel');
   if(b) nav.scrollTo({left:b.offsetLeft-(nav.clientWidth-b.offsetWidth)/2,behavior:'smooth'});
 }
 
+function mark(d){
+  SEL=d; LIVE=d;
+  highlight(d);
+  const p=pager.querySelector(`.panel[data-d="${d}"]`);
+  if(p) pager.style.height=p.offsetHeight+'px';   // wysokość jak oglądany dzień
+}
+
+let AUTO=false;   // true, gdy przewijamy po kliknięciu kafelka (bez podświetlania dni pośrednich)
 function go(d,smooth){
   const i=DATES.indexOf(d); if(i<0) return;
   mark(d);
+  AUTO=smooth; clearTimeout(t);
   pager.scrollTo({left:i*pager.clientWidth,behavior:smooth?'smooth':'auto'});
 }
 
-// Po przesunięciu palcem: zaznacz dzień, na którym zatrzymał się widok.
-let t=null;
+// Zaznaczenie na górze zmienia się już w trakcie przesuwania (po minięciu połowy),
+// a wysokość i powrót na górę – po zatrzymaniu.
+let t=null, LIVE=null;
 const settle=()=>{const i=Math.round(pager.scrollLeft/pager.clientWidth);
+  if(AUTO && DATES[i]!==SEL) return;   // animacja po kliknięciu jeszcze trwa
+  AUTO=false;
   if(DATES[i] && DATES[i]!==SEL){mark(DATES[i]); window.scrollTo({top:0,behavior:'smooth'})}};
-pager.addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(settle,90)},{passive:true});
+pager.addEventListener('scroll',()=>{
+  if(!AUTO){const i=Math.round(pager.scrollLeft/pager.clientWidth);
+    if(DATES[i] && DATES[i]!==LIVE){LIVE=DATES[i]; highlight(LIVE)}}
+  clearTimeout(t); t=setTimeout(settle,120)},{passive:true});
+pager.addEventListener('pointerdown',()=>{AUTO=false},{passive:true});   // palec przejmuje kontrolę
 window.addEventListener('resize',()=>go(SEL,false));
 
 function show(data){
