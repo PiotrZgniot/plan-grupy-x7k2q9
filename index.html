@@ -37,7 +37,13 @@ border-radius:14px;padding:6px 0;width:54px;text-align:center;font:inherit;curso
 .day.sel .dw{color:#ffffffcc}
 .day::after{content:"";display:block;width:5px;height:5px;border-radius:50%;margin:2px auto 0}
 .day.flag::after{background:var(--accent)}
-main{padding:4px 16px calc(env(safe-area-inset-bottom) + 24px);max-width:640px;margin:0 auto}
+.pager{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;
+align-items:flex-start;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;transition:height .25s ease}
+.pager::-webkit-scrollbar{display:none}
+.panel{flex:0 0 100%;min-width:100%;scroll-snap-align:start;scroll-snap-stop:always;padding:4px 16px 8px}
+.panel>.inner{max-width:640px;margin:0 auto}
+#note{max-width:672px;margin:0 auto;padding:0 16px}
+.day{transition:background-color .2s,color .2s,border-color .2s}
 .dtitle{font-size:15px;font-weight:650;margin:6px 2px 10px}
 .dtitle span{color:var(--muted);font-weight:400}
 .item{display:flex;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
@@ -57,7 +63,7 @@ border-radius:8px;padding:3px 8px}
 .gap{color:var(--muted);font-size:13px;margin:-2px 0 10px 72px}
 .empty{color:var(--muted);text-align:center;padding:40px 0}
 .note{background:var(--off-soft);color:var(--off);border-radius:12px;padding:10px 12px;font-size:14px;margin:0 0 12px}
-footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 24px 24px;max-width:640px;margin:0 auto}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 24px calc(env(safe-area-inset-bottom) + 24px);max-width:640px;margin:0 auto}
 </style>
 </head>
 <body>
@@ -66,7 +72,8 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 24px 24px
   <div class="sub" id="upd">Wczytywanie…</div>
 </header>
 <nav class="days" id="days" aria-label="Dni"></nav>
-<main id="list"></main>
+<div id="note"></div>
+<div class="pager" id="pager"></div>
 <footer>Nieoficjalny plan, odświeżany ok. 3 razy dziennie i może być kilka godzin do tyłu.
 Wiążący jest plan w Wirtualnym Dziekanacie.</footer>
 <script>
@@ -76,34 +83,21 @@ const MON=['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sier
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const mins=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let DATA=null, SEL=null;
+const nav=document.getElementById('days'), pager=document.getElementById('pager');
+let DATA=null, DATES=[], SEL=null, STAMP=null;
 
-function render(){
-  const today=iso(new Date());
-  const dates=Object.keys(DATA.days).sort().filter(d=>d>=today);
-  if(!SEL||!dates.includes(SEL)) SEL=dates[0]||today;
-  const nav=document.getElementById('days');
-  nav.innerHTML=dates.map(d=>{const x=new Date(d+'T12:00');
-    const flag=DATA.days[d].some(i=>i.t);
-    return `<button class="day${d===today?' today':''}${d===SEL?' sel':''}${flag?' flag':''}" data-d="${d}">
-      <span class="dw">${DW[x.getDay()]}</span><span class="dn">${x.getDate()}</span></button>`}).join('');
-  nav.querySelectorAll('.day').forEach(b=>b.onclick=()=>{SEL=b.dataset.d;render()});
-  const s=nav.querySelector('.sel'); if(s) s.scrollIntoView({inline:'center',block:'nearest'});
-
-  const list=document.getElementById('list');
-  if(!dates.length){list.innerHTML='<p class="empty">Brak zaplanowanych zajęć.</p>';return}
-  const x=new Date(SEL+'T12:00');
-  const rel=SEL===today?'dziś':(SEL===iso(new Date(Date.now()+864e5))?'jutro':'');
+function dayHTML(d,today){
+  const x=new Date(d+'T12:00');
+  const rel=d===today?'dziś':(d===iso(new Date(Date.now()+864e5))?'jutro':'');
   let h=`<div class="dtitle">${DAYS[x.getDay()]}, ${x.getDate()} ${MON[x.getMonth()]}${rel?` <span>· ${rel}</span>`:''}</div>`;
-  if(SEL===dates[0] && SEL!==today) h='<p class="dtitle"><span>Dziś bez zajęć. Najbliższe:</span></p>'+h;
-  const items=DATA.days[SEL]||[];
+  if(d===DATES[0] && d!==today) h='<p class="dtitle"><span>Dziś bez zajęć. Najbliższe:</span></p>'+h;
   const nowM=new Date().getHours()*60+new Date().getMinutes();
   let prevEnd=null;
-  for(const i of items){
-    if(prevEnd!==null && i.t!=='odwołane'){const g=mins(i.od)-prevEnd;
-      if(g>=30) h+=`<div class="gap">okienko ${g>=60?Math.floor(g/60)+' h ':''}${g%60?g%60+' min':''}</div>`}
+  for(const i of DATA.days[d]||[]){
     const cancel=i.t==='odwołane';
-    const now=SEL===today&&!cancel&&mins(i.od)<=nowM&&nowM<mins(i.do);
+    if(prevEnd!==null && !cancel){const g=mins(i.od)-prevEnd;
+      if(g>=30) h+=`<div class="gap">okienko ${g>=60?Math.floor(g/60)+' h ':''}${g%60?g%60+' min':''}</div>`}
+    const now=d===today&&!cancel&&mins(i.od)<=nowM&&nowM<mins(i.do);
     const tag=i.t==='online'?'<span class="tag online">ONLINE</span>':cancel?'<span class="tag off">ODWOŁANE</span>':'';
     const room=i.t==='online'?'Online':(i.s||'sala: brak w planie');
     h+=`<div class="item${cancel?' cancel':''}${now?' now':''}"><div class="time"><b>${esc(i.od)}</b><small>${esc(i.do)}</small></div>
@@ -111,29 +105,64 @@ function render(){
       ${cancel?'':`<span class="room">${esc(room)}</span>`}</div></div>`;
     if(!cancel) prevEnd=mins(i.do);
   }
-  list.innerHTML=h;
+  return h;
+}
+
+function build(){
+  const today=iso(new Date());
+  DATES=Object.keys(DATA.days).sort().filter(d=>d>=today);
+  if(!DATES.length){pager.innerHTML='<div class="panel"><div class="inner"><p class="empty">Brak zaplanowanych zajęć.</p></div></div>';nav.innerHTML='';return}
+  if(!SEL||!DATES.includes(SEL)) SEL=DATES[0];
+  nav.innerHTML=DATES.map(d=>{const x=new Date(d+'T12:00');
+    const flag=DATA.days[d].some(i=>i.t);
+    return `<button class="day${d===today?' today':''}${flag?' flag':''}" data-d="${d}">
+      <span class="dw">${DW[x.getDay()]}</span><span class="dn">${x.getDate()}</span></button>`}).join('');
+  nav.querySelectorAll('.day').forEach(b=>b.onclick=()=>go(b.dataset.d,true));
+  pager.innerHTML=DATES.map(d=>`<section class="panel" data-d="${d}"><div class="inner">${dayHTML(d,today)}</div></section>`).join('');
+  go(SEL,false);
+}
+
+function mark(d){
+  SEL=d;
+  nav.querySelectorAll('.day').forEach(b=>b.classList.toggle('sel',b.dataset.d===d));
+  const p=pager.querySelector(`.panel[data-d="${d}"]`);
+  if(p) pager.style.height=p.offsetHeight+'px';   // wysokość jak oglądany dzień
+  const b=nav.querySelector('.sel');
+  if(b) nav.scrollTo({left:b.offsetLeft-(nav.clientWidth-b.offsetWidth)/2,behavior:'smooth'});
+}
+
+function go(d,smooth){
+  const i=DATES.indexOf(d); if(i<0) return;
+  mark(d);
+  pager.scrollTo({left:i*pager.clientWidth,behavior:smooth?'smooth':'auto'});
+}
+
+// Po przesunięciu palcem: zaznacz dzień, na którym zatrzymał się widok.
+let t=null;
+const settle=()=>{const i=Math.round(pager.scrollLeft/pager.clientWidth);
+  if(DATES[i] && DATES[i]!==SEL){mark(DATES[i]); window.scrollTo({top:0,behavior:'smooth'})}};
+pager.addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(settle,90)},{passive:true});
+window.addEventListener('resize',()=>go(SEL,false));
+
+function show(data){
+  if(!data) return;
+  if(STAMP===data.updated && DATES.length) return;   // nic nowego – nie przerysowuj
+  DATA=data; STAMP=data.updated;
+  const u=new Date(DATA.updated);
+  document.getElementById('upd').textContent=`Nieoficjalny · stan z ${u.getDate()} ${MON[u.getMonth()]}, ${String(u.getHours()).padStart(2,'0')}:${String(u.getMinutes()).padStart(2,'0')}`;
+  const ago=(Date.now()-u)/36e5;
+  document.getElementById('note').innerHTML=ago>26?'<p class="note">Plan nie był odświeżany od ponad doby – sprawdź w Wirtualnym Dziekanacie.</p>':'';
+  build();
 }
 
 async function load(){
-  try{
-    const r=await fetch('plan.json?'+Date.now(),{cache:'no-store'});
-    DATA=await r.json();
-  }catch(e){
-    const c=await caches.match('plan.json',{ignoreSearch:true}).catch(()=>null);
-    if(c) DATA=await c.json();
-  }
-  const upd=document.getElementById('upd');
-  if(!DATA){upd.textContent='Brak połączenia i brak zapisanego planu.';return}
-  const u=new Date(DATA.updated);
-  const ago=(Date.now()-u)/36e5;
-  upd.textContent=`Nieoficjalny · stan z ${u.getDate()} ${MON[u.getMonth()]}, ${String(u.getHours()).padStart(2,'0')}:${String(u.getMinutes()).padStart(2,'0')}`;
-  render();
-  if(ago>26){const n=document.createElement('p');n.className='note';
-    n.textContent='Plan nie był odświeżany od ponad doby – sprawdź w Wirtualnym Dziekanacie.';
-    document.getElementById('list').prepend(n)}
+  // 1) od razu ostatnia zapisana wersja, 2) w tle świeża z sieci
+  try{const c=await caches.match('plan.json',{ignoreSearch:true}); if(c) show(await c.json())}catch(e){}
+  try{const r=await fetch('plan.json?'+Date.now(),{cache:'no-store'}); show(await r.json())}
+  catch(e){ if(!DATA) document.getElementById('upd').textContent='Brak połączenia i brak zapisanego planu.' }
 }
 load();
-document.addEventListener('visibilitychange',()=>{if(!document.hidden) load()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){STAMP=null;load()}});
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>
 </body>
