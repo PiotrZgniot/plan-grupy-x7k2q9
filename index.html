@@ -37,10 +37,9 @@ border-radius:14px;padding:6px 0;width:54px;text-align:center;font:inherit;curso
 .day.sel .dw{color:#ffffffcc}
 .day::after{content:"";display:block;width:5px;height:5px;border-radius:50%;margin:2px auto 0}
 .day.flag::after{background:var(--accent)}
-.pager{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;
-align-items:flex-start;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;transition:height .25s ease}
-.pager::-webkit-scrollbar{display:none}
-.panel{flex:0 0 100%;min-width:100%;scroll-snap-align:start;scroll-snap-stop:always;padding:4px 16px 8px}
+.pager{overflow:hidden;touch-action:pan-y;transition:height .25s ease}
+.track{display:flex;align-items:flex-start;will-change:transform;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.panel{flex:0 0 100%;min-width:100%;padding:4px 16px 8px}
 .panel>.inner{max-width:640px;margin:0 auto}
 #note{max-width:672px;margin:0 auto;padding:0 16px}
 .day{transition:background-color .2s,color .2s,border-color .2s}
@@ -124,7 +123,7 @@ function build(){
     return mon+`<button class="day${d===today?' today':''}${flag?' flag':''}" data-d="${d}">
       <span class="dw">${DW[x.getDay()]}</span><span class="dn">${x.getDate()}</span></button>`}).join('');
   nav.querySelectorAll('.day').forEach(b=>b.onclick=()=>go(b.dataset.d,true));
-  pager.innerHTML=DATES.map(d=>`<section class="panel" data-d="${d}"><div class="inner">${dayHTML(d,today)}</div></section>`).join('');
+  pager.innerHTML='<div class="track" id="track">'+DATES.map(d=>`<section class="panel" data-d="${d}"><div class="inner">${dayHTML(d,today)}</div></section>`).join('')+'</div>';
   go(SEL,false);
 }
 
@@ -134,33 +133,42 @@ function highlight(d){
   if(b) nav.scrollTo({left:b.offsetLeft-(nav.clientWidth-b.offsetWidth)/2,behavior:'smooth'});
 }
 
-function mark(d){
-  SEL=d; LIVE=d;
-  highlight(d);
+// Przesuwanie obsługujemy sami (nie przewijaniem przeglądarki), bo Safari na iPhonie
+// przy szybkim machnięciu przelatywało o kilka dni. Jeden gest = dokładnie jeden dzień.
+const track=()=>document.getElementById('track');
+function place(px,anim){const t=track(); if(!t) return;
+  t.style.transition=anim?'':'none'; t.style.transform=`translate3d(${px}px,0,0)`}
+
+function go(d,smooth){
+  const i=DATES.indexOf(d); if(i<0) return;
+  SEL=d; highlight(d);
+  place(-i*pager.clientWidth,smooth);
   const p=pager.querySelector(`.panel[data-d="${d}"]`);
   if(p) pager.style.height=p.offsetHeight+'px';   // wysokość jak oglądany dzień
 }
 
-let AUTO=false;   // true, gdy przewijamy po kliknięciu kafelka (bez podświetlania dni pośrednich)
-function go(d,smooth){
-  const i=DATES.indexOf(d); if(i<0) return;
-  mark(d);
-  AUTO=smooth; clearTimeout(t);
-  pager.scrollTo({left:i*pager.clientWidth,behavior:smooth?'smooth':'auto'});
-}
-
-// Zaznaczenie na górze zmienia się już w trakcie przesuwania (po minięciu połowy),
-// a wysokość i powrót na górę – po zatrzymaniu.
-let t=null, LIVE=null;
-const settle=()=>{const i=Math.round(pager.scrollLeft/pager.clientWidth);
-  if(AUTO && DATES[i]!==SEL) return;   // animacja po kliknięciu jeszcze trwa
-  AUTO=false;
-  if(DATES[i] && DATES[i]!==SEL){mark(DATES[i]); window.scrollTo({top:0,behavior:'smooth'})}};
-pager.addEventListener('scroll',()=>{
-  if(!AUTO){const i=Math.round(pager.scrollLeft/pager.clientWidth);
-    if(DATES[i] && DATES[i]!==LIVE){LIVE=DATES[i]; highlight(LIVE)}}
-  clearTimeout(t); t=setTimeout(settle,120)},{passive:true});
-pager.addEventListener('pointerdown',()=>{AUTO=false},{passive:true});   // palec przejmuje kontrolę
+let sx=0, sy=0, st=0, dx=0, mode=null, live=null;
+pager.addEventListener('touchstart',e=>{const t=e.touches[0]; sx=t.clientX; sy=t.clientY; st=performance.now(); dx=0; mode=null; live=SEL},{passive:true});
+pager.addEventListener('touchmove',e=>{
+  const t=e.touches[0], mx=t.clientX-sx, my=t.clientY-sy;
+  if(!mode){ if(Math.abs(mx)<8 && Math.abs(my)<8) return; mode=Math.abs(mx)>Math.abs(my)?'x':'y'; }
+  if(mode!=='x') return;
+  e.preventDefault();
+  const i=DATES.indexOf(SEL), W=pager.clientWidth;
+  dx=mx; if((i===0&&dx>0)||(i===DATES.length-1&&dx<0)) dx/=3;   // opór na końcach
+  place(-i*W+dx,false);
+  const n=Math.abs(dx)>W/2 ? DATES[i+(dx<0?1:-1)] : SEL;          // zaznaczenie po minięciu połowy
+  if(n && n!==live){live=n; highlight(n)}
+},{passive:false});
+pager.addEventListener('touchend',()=>{
+  if(mode!=='x'){mode=null; return}
+  const i=DATES.indexOf(SEL), W=pager.clientWidth, v=Math.abs(dx)/Math.max(1,performance.now()-st);
+  let j=i; if(Math.abs(dx)>W*0.25 || (v>0.4 && Math.abs(dx)>30)) j=i+(dx<0?1:-1);
+  j=Math.max(0,Math.min(DATES.length-1,j));
+  const changed=j!==i; go(DATES[j],true); mode=null;
+  if(changed) window.scrollTo({top:0,behavior:'smooth'});
+});
+pager.addEventListener('touchcancel',()=>{mode=null; go(SEL,true)});
 window.addEventListener('resize',()=>go(SEL,false));
 
 function show(data){
