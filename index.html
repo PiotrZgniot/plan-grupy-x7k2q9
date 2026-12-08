@@ -182,15 +182,29 @@ function show(data){
   build();
 }
 
+let LAST=0, ONLINE=true;
 async function load(){
-  // 1) od razu ostatnia zapisana wersja, 2) w tle świeża z sieci
-  try{const c=await caches.match('plan.json',{ignoreSearch:true}); if(c) show(await c.json())}catch(e){}
-  try{const r=await fetch('plan.json?'+Date.now(),{cache:'no-store'}); show(await r.json())}
-  catch(e){ if(!DATA) document.getElementById('upd').textContent='Brak połączenia i brak zapisanego planu.' }
+  // 1) od razu ostatnia zapisana wersja, 2) zaraz potem świeża z sieci
+  if(!DATA){ try{const c=await caches.match('./plan.json'); if(c) show(await c.json())}catch(e){} }
+  try{
+    const r=await fetch('plan.json?'+Date.now(),{cache:'no-store'});
+    if(!r.ok) throw new Error(r.status);
+    ONLINE=true; LAST=Date.now(); show(await r.json());
+  }catch(e){
+    ONLINE=false;
+    if(!DATA) document.getElementById('upd').textContent='Brak połączenia i brak zapisanego planu.';
+  }
+  const u=document.getElementById('upd');
+  if(DATA && !ONLINE && !u.textContent.includes('offline')) u.textContent+=' · offline';
 }
 load();
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){STAMP=null;load()}});
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+// iPhone często wznawia aplikację z pamięci zamiast ją przeładować – odświeżamy przy każdym powrocie.
+const again=()=>{ if(!document.hidden && Date.now()-LAST>60000){ STAMP=null; load(); } };
+document.addEventListener('visibilitychange',again);
+window.addEventListener('pageshow',again);
+window.addEventListener('focus',again);
+setInterval(again,10*60000);
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});
 </script>
 </body>
 </html>
